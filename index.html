@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peta Genangan Rob – Kecamatan Sayung, Demak</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  #map{position:absolute;inset:0;background:#0b1a2b}
+  .panel{position:absolute;z-index:1000;top:12px;left:12px;width:350px;max-width:calc(100% - 24px);
+    background:#fff;border-radius:10px;box-shadow:0 2px 14px rgba(0,0,0,.35);padding:14px;font-size:13px;color:#222;
+    max-height:calc(100% - 24px);overflow:auto}
+  .panel h1{font-size:16px;margin:0 0 2px}
+  .sub{color:#666;font-size:11.5px;line-height:1.35;margin-bottom:8px}
+  label{display:block;font-weight:600;margin:10px 0 4px}
+  select,input[type=number]{width:100%;padding:6px;border:1px solid #bbb;border-radius:6px;font-size:13px}
+  input[type=range]{width:100%}
+  .chk{display:flex;gap:6px;align-items:center;font-weight:400;margin:6px 0}
+  .chk input{margin:0}
+  .box{background:#f1f5f9;border-radius:8px;padding:8px 10px;margin-top:10px}
+  .big{font-size:22px;font-weight:700;color:#1f5fbf}
+  .small{font-size:11.5px;color:#555;line-height:1.4}
+  .cls{display:flex;align-items:center;gap:6px;font-size:12px;margin-top:3px}
+  .cls i{width:14px;height:14px;border-radius:3px;display:inline-block}
+  .cls span.v{margin-left:auto;font-variant-numeric:tabular-nums}
+  details{margin-top:10px;font-size:12px}
+  summary{cursor:pointer;font-weight:600}
+  table{border-collapse:collapse;width:100%;margin-top:6px}
+  td{border-top:1px solid #dde3ea;padding:4px 2px;vertical-align:top}
+  td:first-child{color:#555;width:42%}
+  .note{font-size:11px;color:#777;margin-top:10px;line-height:1.45}
+  #loading{position:absolute;z-index:1001;bottom:14px;left:50%;transform:translateX(-50%);
+    background:#fff;padding:6px 12px;border-radius:20px;box-shadow:0 1px 8px rgba(0,0,0,.3);font-size:12px;display:none}
+  .vlabel{background:none;border:none}
+  .vlabel span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;color:#fff;font-size:11px;
+    text-shadow:0 0 3px #000,0 0 3px #000,0 0 2px #000;pointer-events:none}
+  .vlabel.hot span{color:#ffd54a;font-weight:700}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="loading">Memuat data elevasi…</div>
+
+<div class="panel">
+  <h1>🌊 Genangan Rob – Kec. Sayung</h1>
+  <div class="sub">Kabupaten Demak, Jawa Tengah<br>
+    Dasar riset: Khairullah, Rifai &amp; Indrayanti (2024), <i>Indonesian Journal of Oceanography</i> 6(4):316–323</div>
+
+  <label for="mode">Model kenaikan muka air</label>
+  <select id="mode">
+    <option value="tide" selected>Tren pasut (relatif, sudah memuat penurunan tanah)</option>
+    <option value="sub">Muka laut global + penurunan muka tanah</option>
+  </select>
+
+  <div id="tideBox">
+    <label for="tideSrc">Laju kenaikan MSL (data pasut)</label>
+    <select id="tideSrc">
+      <option value="7.5" selected>BIG 2013–2022: 7,5 cm/tahun</option>
+      <option value="8.75">BMKG 2016–2022: 8,75 cm/tahun</option>
+      <option value="custom">Kustom…</option>
+    </select>
+    <input type="number" id="tideCustom" value="5" step="0.5" min="0" max="25" style="display:none;margin-top:4px">
+  </div>
+
+  <div id="subBox" style="display:none">
+    <label for="glob">Kenaikan muka laut global (cm/tahun)</label>
+    <input type="number" id="glob" value="0.4" step="0.1" min="0" max="2">
+    <label for="subSrc">Penurunan muka tanah</label>
+    <select id="subSrc">
+      <option value="5">5 cm/th – Rahmawan dkk. 2016 (Sayung barat)</option>
+      <option value="7">7 cm/th – DInSAR makalah (minimum)</option>
+      <option value="7.43">7,43 cm/th – Dwiakram dkk. (maks.)</option>
+      <option value="10" selected>±10 cm/th – Salsabila dkk. (rata-rata)</option>
+      <option value="21">21 cm/th – DInSAR makalah (maksimum)</option>
+      <option value="custom">Kustom…</option>
+    </select>
+    <input type="number" id="subCustom" value="8" step="0.5" min="0" max="30" style="display:none;margin-top:4px">
+  </div>
+
+  <label for="ref">Acuan tinggi air saat tahun dasar (2023)</label>
+  <select id="ref">
+    <option value="0.567" selected>HHWL − MSL = +56,7 cm (acuan makalah)</option>
+    <option value="0">MSL (0 cm)</option>
+  </select>
+
+  <label>Tahun proyeksi: <span id="yearLabel">2023</span></label>
+  <input type="range" id="year" min="2023" max="2060" step="1" value="2023">
+
+  <label class="chk"><input type="checkbox" id="manualOn"> Atur tinggi air manual</label>
+  <div id="manualBox" style="display:none">
+    <input type="range" id="manual" min="0" max="4" step="0.05" value="0.567">
+  </div>
+
+  <div class="box">
+    <div class="small">Tinggi muka air di atas MSL (acuan elevasi DEM = 0)</div>
+    <div class="big"><span id="level">0,57</span> m</div>
+    <div class="small" id="formula"></div>
+  </div>
+
+  <div class="box">
+    <div class="small">Luas genangan di dalam batas Kec. Sayung (hasil DEM aplikasi ini)</div>
+    <div class="big"><span id="area">…</span> ha</div>
+    <div class="small">Pembanding makalah (Maret 2023, tinggi 0,567 m): <b>1.266,52 ha</b></div>
+    <div class="small" style="margin-top:4px">Kedalaman genangan (WD = tinggi air − DEM):</div>
+    <div id="classes"></div>
+    <div class="small" id="wilayah" style="margin-top:6px"></div>
+  </div>
+
+  <div class="box small" id="info">Klik peta untuk melihat elevasi dan kedalaman genangan di lokasi.</div>
+
+  <label class="chk"><input type="checkbox" id="satToggle" checked> Citra satelit</label>
+  <label class="chk"><input type="checkbox" id="labelToggle" checked> Label desa (kuning = desa terparah menurut makalah)</label>
+  <label class="chk"><input type="checkbox" id="seaToggle" checked> Sembunyikan elevasi ≤ 0 m (dianggap laut/tidak terpetakan)</label>
+
+  <details>
+    <summary>Data kunci dari makalah</summary>
+    <table>
+      <tr><td>Tipe pasut</td><td>Campuran; Formzahl dalam makalah 0,6183</td></tr>
+      <tr><td>MSL / HHWL / LLWL</td><td>186 / 242,7 / 110 cm</td></tr>
+      <tr><td>Tinggi genangan</td><td>HHWL − MSL = 56,7 cm (Maret 2023)</td></tr>
+      <tr><td>Tren MSL</td><td>BIG 7,5 cm/th (2013–2022); BMKG 8,75 cm/th (2016–2022)</td></tr>
+      <tr><td>Tren HHWL</td><td>BIG 7,4 cm/th; BMKG ±9 cm/th</td></tr>
+      <tr><td>Penurunan tanah</td><td>7–21 cm/th (DInSAR Sentinel-1, 2021–2023); terbesar di Desa Pilangsari</td></tr>
+      <tr><td>Topografi</td><td>0–14,84 m; terendah Desa Bedono, tertinggi Desa Prampelan</td></tr>
+      <tr><td>Luas genangan</td><td>1.266,52 ha; terparah Timbulsloko 290,51 ha</td></tr>
+      <tr><td>Desa terparah</td><td>Sriwulan, Bedono, Timbulsloko, Sidogemah</td></tr>
+    </table>
+  </details>
+
+  <div class="note" id="bnote"></div>
+  <div class="note">
+    ⚠️ Simulasi "bathtub" sederhana: semua piksel dengan elevasi di bawah tinggi air dianggap tergenang, tanpa
+    memodelkan tanggul, drainase, konektivitas aliran, atau hujan. Makalah memakai EU-DEM 30 m, sedangkan
+    aplikasi ini memakai data elevasi terbuka (Terrain Tiles, ±30 m) dengan akurasi vertikal beberapa
+    meter di dataran rendah, sehingga luasan bisa berbeda dari makalah. Proyeksi ke depan adalah ekstrapolasi
+    linear dan bukan prediksi. Mode "tren pasut" sudah memuat penurunan tanah di stasiun pasut, jadi tidak ditambah lagi.
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const fmt = (n,d=1)=>n.toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d});
+  const BASE_YEAR = 2023;
+  const Z_AREA = 14;
+  const ELEV_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+
+  // Kelas kedalaman genangan (m) dan warna
+  const EDGES = [0.25,0.5,1,2];
+  const LABELS = ['≤ 0,25 m','0,25 – 0,5 m','0,5 – 1 m','1 – 2 m','> 2 m'];
+  const COL = [[127,214,255,175],[63,169,245,190],[31,111,209,205],[27,63,160,220],[16,26,102,235]];
+  const binOf = d => d<=EDGES[0]?0 : d<=EDGES[1]?1 : d<=EDGES[2]?2 : d<=EDGES[3]?3 : 4;
+
+  const state = {level:0.567, hideSea:true};
+
+  // ====== Peta ======
+  const map = L.map('map',{center:[-6.925,110.51],zoom:12,minZoom:11,maxZoom:17});
+  const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
+  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    {maxZoom:19,attribution:'Citra © Esri, Maxar, Earthstar Geographics'});
+  sat.addTo(map);
+  $('satToggle').addEventListener('change',e=>{
+    if(e.target.checked){map.removeLayer(osm);sat.addTo(map);sat.bringToBack();}
+    else{map.removeLayer(sat);osm.addTo(map);osm.bringToBack();}
+  });
+
+  // ====== Batas wilayah ======
+  let rings = null;              // [[lat,lng],...] semua cincin
+  let outline = null, dimmer = null;
+  let resolveB; const boundaryReady = new Promise(r=>resolveB=r);
+  let boundaryApplied = false;
+
+  // Cadangan kasar jika OSM/Nominatim gagal (urutan [lng,lat]), mengacu pada koordinat makalah
+  const FALLBACK = {type:'Polygon',coordinates:[[
+    [110.512,-6.859],[110.545,-6.866],[110.562,-6.885],[110.563,-6.915],[110.552,-6.945],[110.540,-6.965],
+    [110.520,-6.982],[110.500,-6.988],[110.485,-6.975],[110.470,-6.955],[110.458,-6.935],[110.457,-6.922],[110.485,-6.890],[110.512,-6.859]
+  ]]};
+
+  function inside(lat,lng){
+    let c=false;
+    rings.forEach(r=>{
+      for(let i=0,j=r.length-1;i<r.length;j=i++){
+        const yi=r[i][0],xi=r[i][1],yj=r[j][0],xj=r[j][1];
+        if(((yi>lat)!==(yj>lat)) && (lng<(xj-xi)*(lat-yi)/(yj-yi)+xi)) c=!c;
+      }
+    });
+    return c;
+  }
+
+  function applyBoundary(geom, approx){
+    if(boundaryApplied) return;
+    boundaryApplied = true;
+    const polys = geom.type==='Polygon' ? [geom.coordinates] : geom.coordinates;
+    rings = [];
+    polys.forEach(p=>p.forEach(r=>rings.push(r.map(c=>[c[1],c[0]]))));
+    const world = [[-89,-179],[-89,179],[89,179],[89,-179]];
+    dimmer = L.polygon([world,...rings],{stroke:false,fillColor:'#0b1a2b',fillOpacity:0.72,interactive:false}).addTo(map);
+    outline = L.polygon(rings,{color:'#ffffff',weight:2,fill:false,dashArray:'6 4',interactive:false}).addTo(map);
+    const b = outline.getBounds();
+    map.fitBounds(b,{padding:[20,20]});
+    map.setMaxBounds(b.pad(0.6));
+    $('bnote').textContent = approx
+      ? 'Batas wilayah: perkiraan kasar (data batas OSM tidak berhasil dimuat). Luasan hanya indikatif.'
+      : 'Batas wilayah: OpenStreetMap contributors (via Nominatim).';
+    resolveB();
+    loadVillages();
+  }
+
+  const nomUrl = 'https://nominatim.openstreetmap.org/search?q=Sayung%2C+Demak&countrycodes=id&format=jsonv2&polygon_geojson=1&accept-language=id&limit=15';
+  Promise.race([
+    fetch(nomUrl).then(r=>r.json()),
+    new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),12000))
+  ]).then(list=>{
+    let best=null, bestA=0;
+    list.forEach(r=>{
+      if(!r.geojson || !/Polygon/.test(r.geojson.type) || !r.boundingbox) return;
+      if(!/^Sayung$/i.test((r.name||'').trim())) return;
+      const [s,n,w,e]=r.boundingbox.map(Number);
+      const cy=(s+n)/2, cx=(w+e)/2;
+      if(cy<-7.05||cy>-6.80||cx<110.40||cx>110.62) return;
+      if((e-w)>0.2||(n-s)>0.2) return;           // hindari batas kabupaten
+      const a=(e-w)*(n-s);
+      if(a>bestA){bestA=a;best=r;}               // kecamatan > desa bernama sama
+    });
+    applyBoundary(best?best.geojson:FALLBACK, !best);
+  }).catch(()=>applyBoundary(FALLBACK,true));
+
+  // ====== Label desa (OSM Overpass) ======
+  const labels = L.layerGroup();
+  const HOT = ['sriwulan','bedono','timbulsloko','sidogemah','pilangsari'];
+  function loadVillages(){
+    const q='[out:json][timeout:25];node["place"="village"]["name"](-7.02,110.42,-6.84,110.60);out;';
+    fetch('https://overpass-api.de/api/interpreter',{method:'POST',
+      headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)})
+      .then(r=>r.json()).then(j=>{
+        (j.elements||[]).forEach(n=>{
+          if(!inside(n.lat,n.lon)) return;
+          const hot = HOT.includes(n.tags.name.toLowerCase());
+          L.marker([n.lat,n.lon],{interactive:false,icon:L.divIcon({
+            className:'vlabel'+(hot?' hot':''),html:'<span>'+n.tags.name+'</span>',iconSize:[0,0]})}).addTo(labels);
+        });
+        if($('labelToggle').checked) labels.addTo(map);
+      }).catch(()=>{});
+  }
+  $('labelToggle').addEventListener('change',e=>{ e.target.checked?labels.addTo(map):map.removeLayer(labels); });
+
+  // ====== Elevasi (Terrarium) ======
+  const elevCache = new Map();
+  function loadElev(z,x,y){
+    const key=z+'/'+x+'/'+y;
+    if(elevCache.has(key)) return elevCache.get(key);
+    const p = new Promise(resolve=>{
+      const img=new Image(); img.crossOrigin='anonymous';
+      img.onload=()=>{
+        const c=document.createElement('canvas'); c.width=c.height=256;
+        const ctx=c.getContext('2d',{willReadFrequently:true});
+        ctx.drawImage(img,0,0);
+        const d=ctx.getImageData(0,0,256,256).data;
+        const out=new Float32Array(65536);
+        for(let i=0;i<65536;i++) out[i]=(d[i*4]*256+d[i*4+1]+d[i*4+2]/256)-32768;
+        resolve(out);
+      };
+      img.onerror=()=>resolve(null);
+      img.src=ELEV_URL.replace('{z}',z).replace('{x}',x).replace('{y}',y);
+    });
+    elevCache.set(key,p);
+    return p;
+  }
+
+  // ====== Mask batas wilayah per tile ======
+  const maskCache = new Map();
+  function tileMask(z,x,y){
+    const key=z+'/'+x+'/'+y;
+    if(maskCache.has(key)) return maskCache.get(key);
+    const n=Math.pow(2,z);
+    const c=document.createElement('canvas'); c.width=c.height=256;
+    const ctx=c.getContext('2d',{willReadFrequently:true});
+    ctx.fillStyle='#000'; ctx.beginPath();
+    rings.forEach(r=>{
+      r.forEach((p,i)=>{
+        const lat=p[0]*Math.PI/180;
+        const px=((p[1]+180)/360*n-x)*256;
+        const py=((1-Math.log(Math.tan(lat)+1/Math.cos(lat))/Math.PI)/2*n-y)*256;
+        i?ctx.lineTo(px,py):ctx.moveTo(px,py);
+      });
+      ctx.closePath();
+    });
+    ctx.fill('evenodd');
+    const d=ctx.getImageData(0,0,256,256).data;
+    const m=new Uint8Array(65536); let any=false;
+    for(let i=0;i<65536;i++){ if(d[i*4+3]>127){m[i]=1;any=true;} }
+    m.any=any;
+    maskCache.set(key,m);
+    return m;
+  }
+  function tileData(z,x,y){
+    return boundaryReady.then(()=>loadElev(z,x,y)).then(elev=>elev?{elev:elev,mask:tileMask(z,x,y)}:null);
+  }
+
+  // ====== Lapisan genangan ======
+  const FloodLayer = L.GridLayer.extend({
+    createTile:function(coords,done){
+      const tile=document.createElement('canvas'); tile.width=tile.height=256;
+      tileData(coords.z,coords.x,coords.y).then(td=>{
+        if(!td||!td.mask.any){done(null,tile);return;}
+        const ctx=tile.getContext('2d');
+        const im=ctx.createImageData(256,256), px=im.data;
+        const lv=state.level, hide=state.hideSea;
+        for(let i=0;i<65536;i++){
+          if(!td.mask[i]) continue;
+          const h=td.elev[i];
+          if(hide && h<=0) continue;
+          const d=lv-h;
+          if(d>0){
+            const c=COL[binOf(d)], o=i*4;
+            px[o]=c[0];px[o+1]=c[1];px[o+2]=c[2];px[o+3]=c[3];
+          }
+        }
+        ctx.putImageData(im,0,0);
+        done(null,tile);
+      });
+      return tile;
+    }
+  });
+  const flood = new FloodLayer({maxNativeZoom:14,maxZoom:17,tileSize:256,opacity:0.9,updateWhenIdle:false});
+  flood.addTo(map);
+  flood.on('loading',()=>$('loading').style.display='block');
+  flood.on('load',()=>$('loading').style.display='none');
+
+  // ====== Statistik luas ======
+  let seq=0, timer=null;
+  function scheduleStats(){ clearTimeout(timer); timer=setTimeout(computeStats,150); }
+  function computeStats(){
+    const my=++seq;
+    boundaryReady.then(()=>{
+      const b=outline.getBounds(), n=Math.pow(2,Z_AREA);
+      const ty=lat=>{const r=lat*Math.PI/180;return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n);};
+      const x0=Math.floor((b.getWest()+180)/360*n), x1=Math.floor((b.getEast()+180)/360*n);
+      const y0=ty(b.getNorth()), y1=ty(b.getSouth());
+      const tiles=[];
+      for(let x=x0;x<=x1;x++) for(let y=y0;y<=y1;y++) tiles.push([x,y]);
+      return Promise.all(tiles.map(t=>tileData(Z_AREA,t[0],t[1]))).then(arr=>{
+        if(my!==seq) return;
+        const ha=[0,0,0,0,0]; let land=0;
+        const lv=state.level, hide=state.hideSea;
+        arr.forEach((td,k)=>{
+          if(!td||!td.mask.any) return;
+          const latC=Math.atan(Math.sinh(Math.PI*(1-2*(tiles[k][1]+0.5)/n)))*180/Math.PI;
+          const sz=40075016.686*Math.cos(latC*Math.PI/180)/(256*n);
+          const a=sz*sz/10000;
+          for(let i=0;i<65536;i++){
+            if(!td.mask[i]) continue;
+            land+=a;
+            const h=td.elev[i];
+            if(hide&&h<=0) continue;
+            const d=lv-h;
+            if(d>0) ha[binOf(d)]+=a;
+          }
+        });
+        const tot=ha.reduce((s,v)=>s+v,0);
+        $('area').textContent=fmt(tot,2);
+        $('classes').innerHTML=ha.map((v,i)=>
+          '<div class="cls"><i style="background:rgba('+COL[i][0]+','+COL[i][1]+','+COL[i][2]+',1)"></i>'+LABELS[i]+
+          '<span class="v">'+fmt(v,1)+' ha</span></div>').join('');
+        $('wilayah').textContent='Luas wilayah dalam batas peta: ±'+fmt(land,0)+' ha ('+fmt(tot/land*100,1)+'% tergenang).';
+      });
+    });
+  }
+
+  // ====== Kontrol ======
+  function update(){
+    const yr=+$('year').value; $('yearLabel').textContent=yr;
+    const dy=yr-BASE_YEAR, ref=+$('ref').value;
+    const mode=$('mode').value;
+    let rate;
+    if(mode==='tide'){
+      rate=$('tideSrc').value==='custom' ? (+$('tideCustom').value||0) : +$('tideSrc').value;
+    } else {
+      const sub=$('subSrc').value==='custom' ? (+$('subCustom').value||0) : +$('subSrc').value;
+      rate=(+$('glob').value||0)+sub;
+    }
+    let lv=ref+rate/100*dy, txt;
+    if($('manualOn').checked){ lv=+$('manual').value; txt='Diatur manual.'; }
+    else txt=fmt(ref,3)+' m + '+fmt(rate/100,3)+' m/th × '+dy+' th';
+    state.level=Math.max(0,lv);
+    state.hideSea=$('seaToggle').checked;
+    $('level').textContent=fmt(state.level,2);
+    $('formula').textContent=txt;
+    flood.redraw();
+    scheduleStats();
+  }
+  ['mode','tideSrc','tideCustom','glob','subSrc','subCustom','ref','year','manualOn','manual','seaToggle'].forEach(id=>{
+    $(id).addEventListener('input',update);
+    $(id).addEventListener('change',update);
+  });
+  $('mode').addEventListener('change',e=>{
+    $('tideBox').style.display=e.target.value==='tide'?'block':'none';
+    $('subBox').style.display=e.target.value==='sub'?'block':'none';
+  });
+  $('tideSrc').addEventListener('change',e=>{ $('tideCustom').style.display=e.target.value==='custom'?'block':'none'; });
+  $('subSrc').addEventListener('change',e=>{ $('subCustom').style.display=e.target.value==='custom'?'block':'none'; });
+  $('manualOn').addEventListener('change',e=>{ $('manualBox').style.display=e.target.checked?'block':'none'; });
+
+  // ====== Klik peta ======
+  let marker=null;
+  map.on('click',e=>{
+    if(!rings) return;
+    const n=Math.pow(2,Z_AREA), lat=e.latlng.lat, lng=e.latlng.lng;
+    if(!inside(lat,lng)){ $('info').textContent='Di luar batas Kecamatan Sayung.'; return; }
+    const xf=(lng+180)/360*n, r=lat*Math.PI/180;
+    const yf=(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n;
+    const tx=Math.floor(xf), ty=Math.floor(yf);
+    const px=Math.min(255,Math.floor((xf-tx)*256)), py=Math.min(255,Math.floor((yf-ty)*256));
+    loadElev(Z_AREA,tx,ty).then(elev=>{
+      if(!elev){ $('info').textContent='Data elevasi tidak tersedia.'; return; }
+      const h=elev[py*256+px], d=state.level-h;
+      let st;
+      if(h<=0 && state.hideSea) st='Elevasi ≤ 0 m (laut / tidak terpetakan)';
+      else if(d>0) st='<b style="color:#c0392b">Tergenang</b>, kedalaman ±'+fmt(d,2)+' m';
+      else st='<b style="color:#27ae60">Aman</b> pada skenario ini (±'+fmt(-d,2)+' m di atas muka air)';
+      $('info').innerHTML='📍 '+lat.toFixed(5)+', '+lng.toFixed(5)+'<br>Elevasi DEM: <b>'+fmt(h,2)+' m</b><br>'+st;
+      if(marker) map.removeLayer(marker);
+      marker=L.circleMarker(e.latlng,{radius:6,color:'#fff',weight:2,fillColor:'#e67e22',fillOpacity:1}).addTo(map);
+    });
+  });
+
+  update();
+})();
+</script>
+</body>
+</html>
